@@ -1,0 +1,450 @@
+<!--
+  COMPONENTE: Index.html
+  PAPEL: Casca da SPA servida por doGet; container de #app e includes.
+  FUNCIONALIDADES: inclui Styles, JavaScript, ApiClient, Router, State.
+  INTEGRAÇÕES: HtmlTemplateService.gs (include), Router.html (cliente).
+-->
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><?!= state.appName || 'Flex Harn' ?></title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --color-primary: #2196F3;
+      --color-success: #4CAF50;
+      --color-danger: #F44336;
+      --color-warning: #FF9800;
+      --color-bg: #fafafa;
+      --color-card: #ffffff;
+      --color-text: #333333;
+      --color-text-light: #666666;
+      --color-border: #e0e0e0;
+      --spacing-xs: 4px;
+      --spacing-sm: 8px;
+      --spacing-md: 16px;
+      --spacing-lg: 24px;
+      --spacing-xl: 32px;
+      --shadow-sm: 0 1px 3px rgba(0,0,0,0.1);
+      --shadow-md: 0 4px 12px rgba(0,0,0,0.15);
+      --radius: 8px;
+      --transition: all 0.3s ease;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--color-bg);
+      color: var(--color-text);
+      line-height: 1.6;
+    }
+
+    #app {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .navbar {
+      background: var(--color-primary);
+      color: white;
+      padding: var(--spacing-md) var(--spacing-lg);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .navbar-brand {
+      font-size: 1.5rem;
+      font-weight: bold;
+    }
+
+    .navbar-menu {
+      display: flex;
+      gap: var(--spacing-lg);
+      align-items: center;
+    }
+
+    .navbar-menu a {
+      color: white;
+      text-decoration: none;
+      cursor: pointer;
+      transition: var(--transition);
+    }
+
+    .navbar-menu a:hover {
+      opacity: 0.8;
+    }
+
+    .main-content {
+      flex: 1;
+      display: flex;
+    }
+
+    .sidebar {
+      width: 250px;
+      background: var(--color-card);
+      border-right: 1px solid var(--color-border);
+      padding: var(--spacing-lg);
+      display: none;
+    }
+
+    .sidebar.active {
+      display: block;
+    }
+
+    .sidebar-menu {
+      list-style: none;
+    }
+
+    .sidebar-menu li {
+      margin-bottom: var(--spacing-md);
+    }
+
+    .sidebar-menu a {
+      display: block;
+      padding: var(--spacing-md);
+      text-decoration: none;
+      color: var(--color-text);
+      border-radius: var(--radius);
+      transition: var(--transition);
+      cursor: pointer;
+    }
+
+    .sidebar-menu a:hover,
+    .sidebar-menu a.active {
+      background: var(--color-primary);
+      color: white;
+    }
+
+    .sidebar-menu a.active { box-shadow: inset 4px 0 0 #fff; }
+
+    .nav-item { display: flex; align-items: flex-start; gap: 10px; }
+    .nav-item__icon { font-size: 1.1rem; line-height: 1.4; }
+    .nav-item__text { display: flex; flex-direction: column; }
+    .nav-item__label { font-weight: 600; display: flex; align-items: center; gap: 6px; }
+    .nav-item__desc { font-size: 0.76rem; opacity: 0.75; line-height: 1.3; }
+    .nav-item__kbd {
+      margin-left: auto; font-size: 0.7rem; opacity: 0.6;
+      border: 1px solid currentColor; border-radius: 4px; padding: 0 4px;
+    }
+
+    .breadcrumb {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 0.85rem; color: rgba(255,255,255,0.85);
+    }
+    .breadcrumb a { color: rgba(255,255,255,0.85); }
+
+    .skip-link {
+      position: absolute; left: -999px; top: 0; z-index: 10000;
+      background: var(--color-card); color: var(--color-text);
+      padding: 8px 12px; border-radius: var(--radius);
+    }
+    .skip-link:focus { left: 8px; top: 8px; }
+
+    .content {
+      flex: 1;
+      padding: var(--spacing-lg);
+      max-width: 1200px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    .view {
+      display: none;
+    }
+
+    .view.active {
+      display: block;
+      animation: fadeIn 0.3s ease-in;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    .card {
+      background: var(--color-card);
+      border-radius: var(--radius);
+      padding: var(--spacing-lg);
+      box-shadow: var(--shadow-sm);
+      margin-bottom: var(--spacing-md);
+    }
+
+    .card h2 {
+      margin-bottom: var(--spacing-md);
+    }
+
+    .form-group {
+      margin-bottom: var(--spacing-md);
+    }
+
+    .form-group label {
+      display: block;
+      margin-bottom: var(--spacing-sm);
+      font-weight: 500;
+    }
+
+    .form-group input,
+    .form-group textarea,
+    .form-group select {
+      width: 100%;
+      padding: var(--spacing-md);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius);
+      font-size: 1rem;
+      transition: var(--transition);
+    }
+
+    .form-group input:focus,
+    .form-group textarea:focus,
+    .form-group select:focus {
+      outline: none;
+      border-color: var(--color-primary);
+      box-shadow: 0 0 0 3px rgba(33, 150, 243, 0.1);
+    }
+
+    .btn {
+      padding: var(--spacing-sm) var(--spacing-md);
+      border: none;
+      border-radius: var(--radius);
+      font-size: 1rem;
+      cursor: pointer;
+      transition: var(--transition);
+      font-weight: 500;
+    }
+
+    .btn-primary {
+      background: var(--color-primary);
+      color: white;
+    }
+
+    .btn-primary:hover {
+      background: #1976D2;
+    }
+
+    .btn-success {
+      background: var(--color-success);
+      color: white;
+    }
+
+    .btn-danger {
+      background: var(--color-danger);
+      color: white;
+    }
+
+    .btn-secondary {
+      background: var(--color-border);
+      color: var(--color-text);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .alert {
+      padding: var(--spacing-md);
+      border-radius: var(--radius);
+      margin-bottom: var(--spacing-md);
+    }
+
+    .alert-success {
+      background: #E8F5E9;
+      color: #2E7D32;
+      border-left: 4px solid var(--color-success);
+    }
+
+    .alert-danger {
+      background: #FFEBEE;
+      color: #C62828;
+      border-left: 4px solid var(--color-danger);
+    }
+
+    .alert-warning {
+      background: #FFF3E0;
+      color: #E65100;
+      border-left: 4px solid var(--color-warning);
+    }
+
+    .loading {
+      text-align: center;
+      padding: var(--spacing-xl);
+    }
+
+    .spinner {
+      border: 3px solid var(--color-border);
+      border-top-color: var(--color-primary);
+      border-radius: 50%;
+      width: 40px;
+      height: 40px;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .footer {
+      background: var(--color-card);
+      border-top: 1px solid var(--color-border);
+      padding: var(--spacing-md) var(--spacing-lg);
+      text-align: center;
+      color: var(--color-text-light);
+      font-size: 0.9rem;
+    }
+
+    .btn:focus-visible,
+    a:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible {
+      outline: 3px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+      }
+    }
+
+    @media (max-width: 768px) {
+      .main-content {
+        flex-direction: column;
+      }
+
+      .sidebar {
+        width: 100%;
+        border-right: none;
+        border-bottom: 1px solid var(--color-border);
+      }
+
+      .navbar-menu {
+        gap: var(--spacing-md);
+      }
+
+      .content {
+        padding: var(--spacing-md);
+      }
+    }
+  </style>
+</head>
+<body>
+  <a href="#" class="skip-link" onclick="document.getElementById('content').focus(); return false;">Pular para o conteúdo</a>
+  <div id="app">
+    <!-- Navbar -->
+    <nav class="navbar">
+      <div class="navbar-brand" style="display:flex; align-items:center; gap:16px;">
+        <a href="#" onclick="app.navigate('dashboard'); return false;">Flex Harn</a>
+        <nav class="breadcrumb" id="breadcrumb" aria-label="Trilha de navegação"></nav>
+      </div>
+      <div class="navbar-menu">
+        <a id="navProfile" onclick="app.navigate('profile'); return false;" style="display:none;">Perfil</a>
+        <a id="navHelp" onclick="window.Tutorial && Tutorial.start(true); return false;" title="Refazer o tour (tecla ?)" aria-label="Ajuda e tour" style="display:none;">Ajuda</a>
+        <a id="navLogout" onclick="app.logout(); return false;" style="display:none;">Sair</a>
+        <a id="navLogin" onclick="app.navigate('login'); return false;">Entrar</a>
+      </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="main-content">
+      <!-- Sidebar -->
+      <aside class="sidebar" id="sidebar">
+        <!-- Itens preenchidos por Navbar.html (Navigation.render). Fallback estático abaixo. -->
+        <ul class="sidebar-menu" id="sidebarMenu" role="menu" aria-label="Módulos do jogo">
+          <li><a onclick="app.navigate('dashboard'); return false;">Dashboard</a></li>
+          <li><a onclick="app.navigate('learn'); return false;">Aprender</a></li>
+          <li><a onclick="app.navigate('quiz'); return false;">Quiz</a></li>
+          <li><a onclick="app.navigate('compare'); return false;">Comparar</a></li>
+          <li><a onclick="app.navigate('progress'); return false;">Meu Progresso</a></li>
+          <li><a onclick="app.navigate('leaderboard'); return false;">Ranking</a></li>
+          <li><a onclick="app.navigate('glossary'); return false;">Glossário</a></li>
+          <li><a onclick="app.navigate('species'); return false;">Espécies</a></li>
+          <li><a onclick="app.navigate('profile'); return false;">Meu Perfil</a></li>
+        </ul>
+      </aside>
+
+      <!-- Views Container -->
+      <div class="content" id="content" tabindex="-1">
+        <!-- Views serão renderizadas aqui -->
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <p>&copy; 2026 Flex Harn - Ecomorfologia Evolutiva Comparada</p>
+    </footer>
+  </div>
+
+  <!-- Scripts -->
+  <script>
+    window.__APP_STATE__ = <?!= Utilities.jsonStringify(state) ?>;
+  </script>
+
+  <!-- Componentes de UI reutilizáveis (feedback, tema, acessibilidade) -->
+  <?!= HtmlTemplateService.include('ThemeToggle') ?>
+  <?!= HtmlTemplateService.include('Toast') ?>
+  <?!= HtmlTemplateService.include('Loader') ?>
+  <?!= HtmlTemplateService.include('Modal') ?>
+  <?!= HtmlTemplateService.include('ConfirmDialog') ?>
+  <?!= HtmlTemplateService.include('AlertBox') ?>
+  <?!= HtmlTemplateService.include('Badge') ?>
+  <?!= HtmlTemplateService.include('ProgressBar') ?>
+  <?!= HtmlTemplateService.include('EmptyState') ?>
+  <?!= HtmlTemplateService.include('ErrorPage') ?>
+
+  <!-- State Management -->
+  <?!= HtmlTemplateService.include('State') ?>
+
+  <!-- API Client -->
+  <?!= HtmlTemplateService.include('ApiClient') ?>
+
+  <!-- Router -->
+  <?!= HtmlTemplateService.include('Router') ?>
+
+  <!-- Utilities & App -->
+  <?!= HtmlTemplateService.include('JavaScript') ?>
+
+  <!-- Views -->
+  <?!= HtmlTemplateService.include('Login') ?>
+  <?!= HtmlTemplateService.include('Register') ?>
+  <?!= HtmlTemplateService.include('Dashboard') ?>
+  <?!= HtmlTemplateService.include('Profile') ?>
+  <?!= HtmlTemplateService.include('Quiz') ?>
+  <?!= HtmlTemplateService.include('Leaderboard') ?>
+  <?!= HtmlTemplateService.include('Glossary') ?>
+  <?!= HtmlTemplateService.include('Species') ?>
+  <?!= HtmlTemplateService.include('LearnView') ?>
+  <?!= HtmlTemplateService.include('ProgressView') ?>
+  <?!= HtmlTemplateService.include('ComparisonGame') ?>
+
+  <!-- Glossário contextual (tooltips) -->
+  <?!= HtmlTemplateService.include('Utils') ?>
+
+  <!-- Navegação autoexplicativa e onboarding -->
+  <?!= HtmlTemplateService.include('Navbar') ?>
+  <?!= HtmlTemplateService.include('Tutorial') ?>
+
+  <script>
+    // Inicializa roteador após todos os scripts carregarem
+    setTimeout(() => {
+      if (Router && State) {
+        Router.init();
+      }
+    }, 100);
+  </script>
+</body>
+</html>
+

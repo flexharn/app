@@ -1,0 +1,258 @@
+<!--
+  COMPONENTE: Quiz.html
+  PAPEL: Tela principal do quiz.
+  FUNCIONALIDADES: inicia partida, exibe perguntas, feedback "por quê" por resposta,
+    resumo "o que você aprendeu" com link ao glossário.
+  INTEGRAÇÕES: QuizController.gs (get/submit), Badge.html, Glossary.html.
+-->
+<script>
+Router.register('quiz', {
+  requireAuth: true,
+  render() {
+    const content = document.getElementById('content');
+    content.innerHTML = `
+      <div class="card">
+        <h2>Quiz</h2>
+        <p style="color: var(--color-text-light);">Teste seus conhecimentos sobre ecomorfologia evolutiva. Cada resposta traz o "porquê" da adaptação.</p>
+        <button class="btn btn-primary" onclick="startQuiz(); return false;">
+          Iniciar Novo Quiz
+        </button>
+      </div>
+      <div id="quizContainer"></div>
+    `;
+    // Início automático quando chega com conceito dirigido (Aprender/Progresso).
+    if (window.__quizConcept) {
+      startQuiz();
+    }
+  }
+});
+
+let currentQuiz = null;
+let currentQuestionIndex = 0;
+let answers = {};
+let learnedConcepts = {}; // concept -> true (conceitos tocados na partida)
+let quizStats = { correct: 0, total: 0 };
+
+async function startQuiz(concept) {
+  try {
+    // Conceito dirigido pode vir do argumento ou de outra view (Aprender/Progresso).
+    const directed = concept || window.__quizConcept || null;
+    window.__quizConcept = null;
+    const params = { size: 10 };
+    if (directed) params.concept = directed;
+    const result = await ApiClient.get('quiz/get', params);
+    if (directed && window.Toast) {
+      const label = (window.Badge && Badge.LABELS[directed]) || directed;
+      Toast.info('Quiz dirigido: ' + label);
+    }
+    currentQuiz = result.data.quiz;
+    currentQuestionIndex = 0;
+    answers = {};
+    learnedConcepts = {};
+    quizStats = { correct: 0, total: 0 };
+
+    showQuestion();
+  } catch (error) {
+    console.error('Erro ao iniciar quiz:', error);
+    AlertBox.error(document.getElementById('quizContainer'), 'Não foi possível carregar o quiz. Tente novamente.');
+  }
+}
+
+function showQuestion() {
+  const container = document.getElementById('quizContainer');
+
+  if (currentQuestionIndex >= currentQuiz.questions.length) {
+    finishQuiz();
+    return;
+  }
+
+  const q = currentQuiz.questions[currentQuestionIndex];
+
+  container.innerHTML = `
+    <div class="card">
+      <div style="margin-bottom: 20px; color: var(--color-text-light);">
+        Questão ${currentQuestionIndex + 1} de ${currentQuiz.questions.length}
+      </div>
+
+      <div id="questionText" style="background: var(--color-primary); color: white; padding: var(--spacing-md); border-radius: var(--radius); margin-bottom: 20px;">
+        ${escapeHtml(q.text)}
+      </div>
+
+      <div id="optionsContainer">
+        ${q.options
+          .map(
+            (opt) => `
+          <div class="quiz-option" data-opt="${escapeAttribute(opt.id)}" style="margin-bottom: 12px; padding: 8px; border-radius: var(--radius);">
+            <input
+              type="radio"
+              id="opt_${escapeAttribute(opt.id)}"
+              name="option"
+              value="${escapeAttribute(opt.id)}"
+              onchange="selectOption(this.value)"
+            >
+            <label for="opt_${escapeAttribute(opt.id)}" style="margin-left: 8px; cursor: pointer;">
+              ${escapeHtml(opt.text)}
+            </label>
+          </div>
+        `
+          )
+          .join('')}
+      </div>
+
+      <div id="feedbackBox" style="margin-top: 16px;"></div>
+
+      <div style="margin-top: 20px; display: flex; gap: 10px;">
+        <button
+          id="nextQuestionButton"
+          class="btn btn-primary"
+          onclick="nextQuestion(); return false;"
+          ${!answers[q.question_id] ? 'disabled' : ''}
+        >
+          ${currentQuestionIndex + 1 >= currentQuiz.questions.length ? 'Ver resultado' : 'Próxima'}
+        </button>
+        <button class="btn btn-secondary" onclick="cancelQuiz(); return false;">
+          Cancelar
+        </button>
+      </div>
+    </div>
+  `;
+
+  // Glossário contextual no enunciado (Prompt 3).
+  if (window.GlossaryTooltip) GlossaryTooltip.scan(document.getElementById('questionText'), { max: 2 });
+}
+
+async function selectOption(optionId) {
+  const q = currentQuiz.questions[currentQuestionIndex];
+  answers[q.question_id] = optionId;
+  const inputs = document.querySelectorAll('#optionsContainer input[name="option"]');
+  inputs.forEach(input => { input.disabled = true; });
+
+  try {
+    const res = await ApiClient.post('quiz/submit', {
+      question_id: q.question_id,
+      selected_answer: optionId,
+      quiz_id: currentQuiz.quiz_id,
+    });
+    renderFeedback(res.data.result, optionId);
+    document.getElementById('nextQuestionButton').disabled = false;
+  } catch (error) {
+    console.error('Erro ao submeter resposta:', error);
+    delete answers[q.question_id];
+    inputs.forEach(input => { input.disabled = false; input.checked = false; });
+    AlertBox.error(document.getElementById('feedbackBox'), 'Não foi possível registrar a resposta. Tente novamente.');
+  }
+}
+
+/**
+ * Mostra o feedback "por quê" para TODA resposta (correta ou incorreta),
+ * destaca a alternativa correta e registra o conceito tocado.
+ */
+function renderFeedback(result, selectedId) {
+  quizStats.total += 1;
+  if (result.isCorrect) quizStats.correct += 1;
+  if (result.concept) learnedConcepts[result.concept] = true;
+
+  // Realça opções: verde para a correta, vermelho para a escolhida errada.
+  document.querySelectorAll('.quiz-option').forEach(el => {
+    const id = el.getAttribute('data-opt');
+    if (id === result.correctAnswer) {
+      el.style.background = '#E8F5E9';
+      el.style.boxShadow = 'inset 0 0 0 2px var(--color-success)';
+    } else if (id === selectedId) {
+      el.style.background = '#FFEBEE';
+      el.style.boxShadow = 'inset 0 0 0 2px var(--color-danger)';
+    }
+  });
+
+  const box = document.getElementById('feedbackBox');
+  const conceptBadge = result.concept && window.Badge ? Badge.render(result.concept) : '';
+  const verdict = result.isCorrect
+    ? `<strong style="color: var(--color-success);">✓ Correto.</strong>`
+    : `<strong style="color: var(--color-danger);">✗ Não foi dessa vez.</strong>`;
+  const correctLine = !result.isCorrect && result.correctText
+    ? `<p style="margin: 6px 0;">Resposta esperada: <em>${escapeHtml(result.correctText)}</em></p>`
+    : '';
+  const why = result.explanation
+    ? `<p style="margin: 6px 0;"><strong>Por quê:</strong> ${escapeHtml(result.explanation)}</p>`
+    : '';
+
+  box.innerHTML = `
+    <div class="card" style="margin: 0; background: var(--color-bg);">
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        ${verdict} ${conceptBadge}
+      </div>
+      ${correctLine}
+      ${why}
+      <p style="margin: 6px 0 0; font-size: 0.82rem; color: var(--color-text-light);">
+        Padrões ecomorfológicos descrevem <em>tendências</em>; exceções de nicho podem ocorrer.
+      </p>
+    </div>
+  `;
+}
+
+function nextQuestion() {
+  currentQuestionIndex++;
+  showQuestion();
+}
+
+function cancelQuiz() {
+  currentQuiz = null;
+  Router.navigate('dashboard');
+}
+
+function finishQuiz() {
+  const container = document.getElementById('quizContainer');
+  const concepts = Object.keys(learnedConcepts);
+  const pct = quizStats.total ? Math.round((quizStats.correct / quizStats.total) * 100) : 0;
+
+  let learnedHtml;
+  if (concepts.length === 0) {
+    learnedHtml = window.EmptyState
+      ? EmptyState.render({ icon: '📖', message: 'Nenhum conceito foi associado a estas questões.' })
+      : '<p>Nenhum conceito associado.</p>';
+  } else {
+    const chips = concepts.map(c => {
+      const badge = window.Badge ? Badge.render(c) : escapeHtml(c);
+      const label = window.Badge ? (Badge.LABELS[c] || c) : c;
+      return `<button class="btn btn-secondary" style="display:inline-flex;align-items:center;gap:6px;"
+                onclick="goToGlossary('${escapeAttribute(label)}'); return false;">
+                ${badge} <span style="font-size:0.8rem;">ver no glossário →</span>
+              </button>`;
+    }).join(' ');
+    learnedHtml = `
+      <p style="color: var(--color-text-light); margin-bottom: 12px;">
+        Conceitos tocados nesta partida. Toque para revisar a definição no glossário:
+      </p>
+      <div style="display:flex; flex-wrap:wrap; gap:8px;">${chips}</div>
+    `;
+  }
+
+  container.innerHTML = `
+    <div class="card" style="text-align: center;">
+      <h2>Quiz Concluído!</h2>
+      <p style="font-size: 1.4rem; font-weight: bold; color: var(--color-primary);">
+        ${quizStats.correct}/${quizStats.total} (${pct}%)
+      </p>
+      ${window.ProgressBar ? ProgressBar.render(pct, 100, { variant: pct >= 60 ? 'success' : 'warning' }) : ''}
+    </div>
+    <div class="card">
+      <h3>O que você aprendeu</h3>
+      ${learnedHtml}
+    </div>
+    <div class="card" style="text-align: center;">
+      <button class="btn btn-primary" onclick="startQuiz(); return false;">Jogar de novo</button>
+      <button class="btn btn-secondary" onclick="Router.navigate('dashboard'); return false;">Voltar ao Dashboard</button>
+    </div>
+  `;
+
+  if (window.Toast && quizStats.total) {
+    Toast.success(`Quiz concluído: ${quizStats.correct}/${quizStats.total} acertos.`);
+  }
+}
+
+/** Navega ao glossário já filtrando pelo termo do conceito. */
+function goToGlossary(query) {
+  window.__glossaryQuery = query;
+  Router.navigate('glossary');
+}
+</script>
